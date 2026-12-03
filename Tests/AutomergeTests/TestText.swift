@@ -67,6 +67,30 @@ class TextTestCase: XCTestCase {
         XCTAssertEqual(c_heads_world.description, c_world.description)
     }
 
+    func testCursorFromSavedBytes() throws {
+        let doc = Document()
+        let text = try doc.putObject(obj: ObjId.ROOT, key: "text", ty: .Text)
+        try doc.spliceText(obj: text, start: 0, delete: 0, value: "hello world!")
+        let saved = try doc.cursor(obj: text, position: 6).bytes
+
+        // A cursor rebuilt from its bytes, in a document loaded from saved data, finds the same place
+        let loaded = try Document(doc.save())
+        let cursor = Cursor(bytes: saved)
+        XCTAssertEqual(try loaded.position(obj: text, cursor: cursor), 6)
+
+        // and follows it through later edits.
+        try loaded.spliceText(obj: text, start: 0, delete: 0, value: "oh, ")
+        XCTAssertEqual(try loaded.position(obj: text, cursor: cursor), 10)
+        XCTAssertEqual(cursor, try doc.cursor(obj: text, position: 6))
+    }
+
+    func testCursorFromInvalidBytesThrows() throws {
+        let doc = Document()
+        let text = try doc.putObject(obj: ObjId.ROOT, key: "text", ty: .Text)
+        try doc.spliceText(obj: text, start: 0, delete: 0, value: "hello")
+        XCTAssertThrowsError(try doc.position(obj: text, cursor: Cursor(bytes: [0xFF, 0x00])))
+    }
+
     func testCursorAtEndDocument() throws {
         let doc = Document(textEncoding: .graphemeCluster)
         let text = try! doc.putObject(obj: ObjId.ROOT, key: "text", ty: .Text)
